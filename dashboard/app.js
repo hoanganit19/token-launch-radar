@@ -70,7 +70,7 @@
       '<p>Value is fitted on the <b>' + f.training + '</b> traded tokens in this snapshot: market cap grows as TVL<sup>' + f.weights[1].toFixed(2) + '</sup>, missing a held-out token by ' + x(f.loo_miss) + ' against ' + x(f.tests.flat.a_to_b) +
       ' for a flat 0.25× TVL. Seven-day growth and time with no token adjust it as bounded priors, and time with no token also sets the launch odds. A model, not a forecast or advice.</p>' +
       '<div class="kpis">' + kpi(st.watchlist_covered + '/' + st.watchlist, 'Watchlist covered', 1) + kpi(st.ranked, 'Pre-token ranked') +
-      kpi(x(f.loo_miss), 'Held-out miss (flat: ' + x(f.tests.flat.a_to_b) + ')') + kpi(st.farm, 'Farm verdicts at $' + K.farmPerHour + '+/h') + kpi(usd(st.total_implied_usd), 'Implied value, all rows') + '</div>';
+      kpi(x(f.loo_miss), 'Held-out miss (flat: ' + x(f.tests.flat.a_to_b) + ')') + kpi(st.farm, 'Farm verdicts at $' + K.farmPerHour + '+/h') + kpi(st.priced + st.traded_unpriced, 'Traded tokens kept apart') + '</div>';
     $('checks').innerHTML = integrity().map(function (c) { return '<span class="check ' + (c[0] ? 'ok' : 'bad') + '">' + (c[0] ? '✓ ' : '✗ ') + esc(c[1]) + '</span>'; }).join('');
   }
   function kpi(v, l, ok) { return '<div class="kpi"><div class="v' + (ok ? ' ok' : '') + '">' + v + '</div><div class="l">' + l + '</div></div>'; }
@@ -232,21 +232,21 @@
     ];
     var peers = nearestPeers(r);
     d.innerHTML = '<div class="d-head"><div><div class="d-kicker">Rank ' + r.rank + ' of ' + R.board.length + ' · ' + esc(famName(r.family)) + '</div><h2 id="d-title">' + esc(r.name) + '<span class="tier ' + r.tier + '">' + r.tier.replace('-', ' ') + '</span></h2>' +
-      '<div class="psub">' + esc(r.category || 'Uncategorised') + ' on ' + esc(r.chains.join(', ')) + '</div></div><button class="close" id="close">Close</button></div>' +
+      '<div class="psub">' + esc(r.category || 'Uncategorised') + ' on ' + esc(r.chains.join(', ')) + '</div></div><button class="close" id="close">Close</button></div><div class="d-cols"><div>' +
       '<div class="d-stats"><div><b class="hi">' + usd(r.implied_value_usd) + '</b><span>Implied value (' + x(r.value_to_tvl).replace('×', '') + '× TVL)</span></div><div><b>' + odds(r.odds_12m) + '</b><span>Odds of a token in 12 months</span></div>' +
       '<div><b>' + usd(r.airdrop_pool_usd) + '</b><span>' + K.communityShare * 100 + '% community pool</span></div><div><b>' + chip(fp.verdict) + '</b><span>' + usd(fp.net_per_hour_usd) + ' net an hour</span></div></div>' +
       '<h3>How the value is built</h3><table class="wf">' + wf.map(function (w) { return '<tr><td>' + w[0] + '</td><td>' + w[1] + '</td><td class="why">' + w[2] + '</td><td class="n">' + w[3] + '</td></tr>'; }).join('') +
       '<tr class="total"><td>=</td><td>Implied value</td><td class="why">The same number board.json carries</td><td class="n">' + usd(r.implied_value_usd) + '</td></tr></table>' +
-      '<p class="note">Fitted terms dropped on held-out folds: ' + f.tests.terms.filter(function (t) { return !t.kept; }).map(function (t) { return t.term; }).join(', ') + '. Priors cost ' + x(f.tests.priors.a_to_b) + ' / ' + x(f.tests.priors.b_to_a) + ' vs ' + x(f.tests.base.a_to_b) + ' / ' + x(f.tests.base.b_to_a) + '.</p>' +
+      '<p class="note">Held-out tests of every term: Model check tab.</p>' +
       '<h3>Launch odds</h3><p class="psub">' + (a === null ? 'No listing date: the median age is used.' : 'Tracked ' + a + ' days with no token. Peers at this age carry a token ' + odds(r.peer_share_now) + ' of the time; a year older, ' + odds(r.peer_share_next) + '.') +
       ' So the odds it launches within 12 months are <b>' + odds(r.odds_12m) + '</b>. Seven-day TVL change: ' + pct(r.change_7d) + '.</p>' +
-      '<h3>Farm plan on ' + esc(fp.chain) + '</h3><div class="econ">' + [[usd(fp.deposit_usd), 'Deposit'], [usd(fp.cost_usd), 'All-in cost, ' + fp.transactions + ' tx + bridge'], [fp.hours + ' h', 'Your time over ' + fp.hold_days + ' days'],
+      '<h3>Farm economics on ' + esc(fp.chain) + '</h3><div class="econ">' + [[usd(fp.deposit_usd), 'Deposit'], [usd(fp.cost_usd), 'All-in cost, ' + fp.transactions + ' tx + bridge'], [fp.hours + ' h', 'Your time over ' + fp.hold_days + ' days'],
         [usd(fp.share_usd), 'Pool share if it launches'], [usd(fp.expected_usd), 'Expected, after odds'], ['<span class="' + (fp.net_usd >= 0 ? 'up' : 'down') + '">' + usd(fp.net_usd) + '</span>', 'Net after costs']].map(function (e) { return '<div><b>' + e[0] + '</b><span>' + e[1] + '</span></div>'; }).join('') + '</div>' +
-      '<ol class="steps">' + fp.steps.map(function (s) { return '<li>' + esc(s.text) + '<div class="cost"><span>Cost: ' + esc(s.cost) + '</span><span>Time: ' + esc(s.time) + '</span></div></li>'; }).join('') + '</ol>' +
       (r.flags.length ? '<h3>Flags</h3><ul class="plain">' + r.flags.map(function (g) { return '<li><b>' + esc(g.label) + ':</b> <span class="psub">' + esc(g.note) + '</span></li>'; }).join('') + '</ul>' : '') +
       '<h3>Model check on the nearest traded peers</h3>' + table([['Token'], ['TVL', 1], ['Market cap', 1], ['Held-out estimate', 1], ['Miss', 1]], peers.map(function (p) {
         return '<tr><td>' + esc(p.name) + ' <span class="psub mono">' + esc(p.symbol || '') + '</span></td>' + td(usd(p.tvl_usd), 1) + td(usd(p.mcap_usd), 1) + td(usd(p.held_out_usd), 1) + td(x(p.miss), 1) + '</tr>';
-      }), 'mini') + '<p class="note">An estimate from the snapshot alone, not a price or a promise that a token will launch.</p>';
+      }), 'mini') + '<p class="note">An estimate from the snapshot alone, not a price or a promise that a token will launch.</p></div>' +
+      '<div><h3>Farm plan: ' + fp.steps.length + ' steps, ' + usd(fp.cost_usd) + ' and ' + fp.hours + ' h in all</h3><ol class="steps">' + fp.steps.map(function (s) { return '<li>' + esc(s.text) + '<div class="cost"><span>Cost: ' + esc(s.cost) + '</span><span>Time: ' + esc(s.time) + '</span></div></li>'; }).join('') + '</ol></div></div>';
     d.hidden = false; scrim.hidden = false;
   }
   // ------------------------------------------------------------ render and events

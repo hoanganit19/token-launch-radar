@@ -112,12 +112,13 @@ td.rank { color: var(--faint); font: 12px var(--mono); width: 36px; }
 .empty { padding: 32px; text-align: center; color: var(--muted); }
 
 .scrim { position: fixed; inset: 0; background: rgba(4, 7, 10, .62); }
-.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 620px; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line-2); padding: 24px; z-index: 5; box-shadow: -24px 0 48px rgba(0, 0, 0, .45); }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 1040px; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line-2); padding: 24px; z-index: 5; box-shadow: -24px 0 48px rgba(0, 0, 0, .45); }
 .d-head { display: flex; justify-content: space-between; gap: 12px; }
 .d-head h2 { margin: 2px 0 4px; font-size: 22px; }
 .d-kicker { color: var(--muted); font: 12px var(--mono); }
 .close { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel-2); cursor: pointer; }
-.d-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 16px 0 0; }
+.d-cols { display: grid; grid-template-columns: 1fr 1.05fr; gap: 24px; margin-top: 12px; }
+.d-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .d-stats div, .econ div { background: var(--panel-2); padding: 8px 12px; }
 .d-stats div { border: 1px solid var(--line); border-radius: 8px; }
 .d-stats b { display: block; font-size: 16px; }
@@ -133,8 +134,8 @@ td.rank { color: var(--faint); font: 12px var(--mono); width: 36px; }
 .wf tr.total td { border-bottom: 0; font-weight: 700; color: var(--accent); }
 .econ { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .econ b { display: block; font-size: 14px; }
-.steps { margin: 12px 0 0; padding: 0; list-style: none; counter-reset: s; }
-.steps li { position: relative; padding: 0 0 12px 32px; counter-increment: s; font-size: 13.5px; }
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: s; }
+.steps li { position: relative; padding: 0 0 9px 32px; counter-increment: s; font-size: 13px; }
 .steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line-2); font: 600 11px/20px var(--mono); text-align: center; color: var(--accent); }
 .steps li:first-child { color: var(--text); font-weight: 600; }
 .cost { display: flex; gap: 8px; margin-top: 3px; font-size: 11.5px; font-weight: 400; }
