@@ -10,7 +10,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
 button, input, select { font: inherit; color: inherit; }
-td.n, .mono, .kpi .v, .d-stats b, .econ b { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+td.n, .mono, .kpi .v { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .top { display: flex; align-items: center; justify-content: space-between; padding: 12px 32px; border-bottom: 1px solid var(--line); background: #0d131a; }
@@ -118,13 +118,7 @@ td.rank { color: var(--faint); font: 12px var(--mono); width: 36px; }
 .d-kicker { color: var(--muted); font: 12px var(--mono); }
 .close { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel-2); cursor: pointer; }
 .d-cols { display: grid; grid-template-columns: 1fr 1.05fr; gap: 24px; margin-top: 12px; }
-.d-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.d-stats div, .econ div { background: var(--panel-2); padding: 8px 12px; }
-.d-stats div { border: 1px solid var(--line); border-radius: 8px; }
-.d-stats b { display: block; font-size: 16px; }
-.d-stats b.hi { color: var(--accent); }
-.d-stats span, .econ span { color: var(--muted); font-size: 11px; }
-.drawer h3 { margin: 16px 0 8px; font-size: 12.5px; text-transform: uppercase; letter-spacing: .7px; color: var(--muted); }
+.drawer h3 { margin: 14px 0 6px; font-size: 12.5px; text-transform: uppercase; letter-spacing: .7px; color: var(--muted); }
 .drawer p { margin: 0; }
 .wf { width: 100%; }
 .wf td { padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 13px; }
@@ -132,8 +126,6 @@ td.rank { color: var(--faint); font: 12px var(--mono); width: 36px; }
 .wf td:nth-child(2) { white-space: nowrap; padding-right: 12px; }
 .wf td.why { color: var(--muted); font-size: 12px; }
 .wf tr.total td { border-bottom: 0; font-weight: 700; color: var(--accent); }
-.econ { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.econ b { display: block; font-size: 14px; }
 .steps { margin: 0; padding: 0; list-style: none; counter-reset: s; }
 .steps li { position: relative; padding: 0 0 9px 32px; counter-increment: s; font-size: 13px; }
 .steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line-2); font: 600 11px/20px var(--mono); text-align: center; color: var(--accent); }

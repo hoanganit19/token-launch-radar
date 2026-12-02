@@ -63,6 +63,8 @@ describe('model', () => {
     const [now, next, p12] = odds.within12(60);
     assert.ok(next >= now && p12 > 0 && p12 <= 0.9);
     assert.equal(odds.within12(4000)[2], M.CONSTANTS.oddsFloor);
+    const held = M.testOdds(ps.map((p) => ({ ...p, age: Math.round((Date.parse('2026-11-14') - Date.parse(p.listed_at!)) / 864e5) })));
+    assert.ok(held.a_to_b.model < held.a_to_b.base && held.b_to_a.model < held.b_to_a.base, 'age beats the base rate on both folds');
   });
 
   it('values grow with TVL and halve for a traded sibling or an inferred parent', () => {

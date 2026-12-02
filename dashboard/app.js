@@ -52,10 +52,10 @@
     var steps = b.every(function (r) { return r.farm_steps.length >= 3 && r.farm_steps.length <= 12 && r.farm_steps.every(function (s) { return s.length >= 20 && s.length <= 600; }); });
     var fp = window.RADAR_FINGERPRINT;
     return [
-      [lanes === st.protocols, lanes + '/' + st.protocols + ' protocols in a lane'],
+      [lanes === st.protocols, st.protocols + ' = ' + st.ranked + ' ranked + ' + st.set_aside + ' set aside + ' + (st.priced + st.traded_unpriced) + ' traded'],
       [st.watchlist_covered === st.watchlist, st.watchlist_covered + '/' + st.watchlist + ' watchlist ranked'],
       [ordered, 'Ranks 1–' + b.length + ', value never rises'],
-      [steps, b[0].farm_steps.length + ' costed steps on every row'],
+      [steps, b[0].farm_steps.length + ' costed steps per row'],
       [fp === R.fingerprint, 'Fingerprint ' + R.fingerprint + (fp === R.fingerprint ? ' = board.json' : ' differs from board.json')],
     ];
   }
@@ -68,7 +68,7 @@
     $('intro').innerHTML =
       '<h1><em>' + st.ranked + '</em> protocols with no token yet, ranked by launch value</h1>' +
       '<p>Value is fitted on the <b>' + f.training + '</b> traded tokens in this snapshot: market cap grows as TVL<sup>' + f.weights[1].toFixed(2) + '</sup>, missing a held-out token by ' + x(f.loo_miss) + ' against ' + x(f.tests.flat.a_to_b) +
-      ' for a flat 0.25× TVL. Seven-day growth and time with no token adjust it as bounded priors, and time with no token also sets the launch odds. A model, not a forecast or advice.</p>' +
+      ' for a flat 0.25× TVL. Seven-day growth and time with no token adjust it as bounded priors, and time with no token also sets launch odds that beat the base rate on held-out folds. A model, not a forecast or advice.</p>' +
       '<div class="kpis">' + kpi(st.watchlist_covered + '/' + st.watchlist, 'Watchlist covered', 1) + kpi(st.ranked, 'Pre-token ranked') +
       kpi(x(f.loo_miss), 'Held-out miss (flat: ' + x(f.tests.flat.a_to_b) + ')') + kpi(st.farm, 'Farm verdicts at $' + K.farmPerHour + '+/h') + kpi(st.priced + st.traded_unpriced, 'Traded tokens kept apart') + '</div>';
     $('checks').innerHTML = integrity().map(function (c) { return '<span class="check ' + (c[0] ? 'ok' : 'bad') + '">' + (c[0] ? '✓ ' : '✗ ') + esc(c[1]) + '</span>'; }).join('');
@@ -186,7 +186,7 @@
       card('The fitted value', '<p><code>fitModel()</code>: log(mcap) = ' + f.weights[0].toFixed(3) + ' + ' + f.weights[1].toFixed(3) + ' × log(TVL). Doubling TVL raises value by ' + Math.round((Math.pow(2, f.weights[1]) - 1) * 100) + '%, so small protocols carry higher multiples: ' +
         usd(Math.exp(f.weights[0]) * Math.pow(1e7, f.weights[1])) + ' at $10M of TVL, ' + usd(Math.exp(f.weights[0]) * Math.pow(1e9, f.weights[1])) + ' at $1B. The family rule then halves a row whose value a traded sibling or a DefiLlama parent may already hold (' + R.board.filter(function (r) { return r.family_factor < 1; }).length + ' rows).</p>' +
         '<p>Fitted, growth would lower value; the noise control fails, as it should. No traded token can show time with no token, so it and growth enter as bounded priors (momentum 1 + ' + K.momentumWeight + ' log2(1 + 7d), durability ' + K.durabilityFloor + ' to 1 over ' + K.durabilityDays + ' days), priced on the same folds above.</p>') +
-      card('Launch odds from the peers\' record', '<p><code>launchOdds()</code> takes the share of protocols carrying a token at each age, made non-decreasing (pool-adjacent-violators). Odds = (share a year older − share now) / (1 − share now), between ' + odds(K.oddsFloor) + ' and ' + odds(K.oddsCeil) + '. Protocols past three years with no token rarely launch one.</p>' +
+      card('Launch odds from the peers\' record', '<p><code>launchOdds()</code> takes the share of protocols carrying a token at each age, made non-decreasing (pool-adjacent-violators). Odds = (share a year older − share now) / (1 − share now), between ' + odds(K.oddsFloor) + ' and ' + odds(K.oddsCeil) + '. Past three years with no token, few launch. <code>testOdds()</code> Brier on held-out folds: <b>' + t.odds.a_to_b.model + '</b> vs ' + t.odds.a_to_b.base + ' for the base rate (A→B), <b>' + t.odds.b_to_a.model + '</b> vs ' + t.odds.b_to_a.base + ' (B→A).</p>' +
         table([['Age'], ['Protocols', 1], ['With token', 1], ['Share (isotonic)', 1]], oddsRows, 'mini')) +
       card('Lanes and verdicts', '<p>' + st.protocols + ' protocols: ' + st.ranked + ' ranked, ' + st.set_aside + ' set aside, ' + st.priced + ' traded with a market cap (training), ' + st.traded_unpriced + ' traded without one.</p>' +
         '<p><code>farmPlan()</code> farms the cheapest main chain with $2,500 ($5,000 where gas is $1+). EV = odds × the deposit\'s share of an ' + K.communityShare * 100 + '% community pool. Farm at $' + K.farmPerHour + '+ net an hour, Marginal when positive, else Skip. Not advice.</p>') +
@@ -214,11 +214,6 @@
   }
 
   // ------------------------------------------------------------ detail drawer
-  function nearestPeers(r) {
-    var lt = Math.log(r.tvl_usd);
-    return R.live.filter(function (p) { return p.held_out_usd !== null && p.family === r.family; })
-      .sort(function (a, b) { return Math.abs(Math.log(a.tvl_usd) - lt) - Math.abs(Math.log(b.tvl_usd) - lt) || (a.slug < b.slug ? -1 : 1); }).slice(0, 4);
-  }
   function renderDrawer() {
     var r = BY[S.p], d = $('drawer'), scrim = $('scrim');
     if (!r) { d.hidden = true; scrim.hidden = true; return; }
@@ -230,22 +225,23 @@
       ['×', 'Durability', a === null ? 'No listing date: midpoint' : a + ' days with no token', r.durability.toFixed(3)],
       ['×', 'Family rule', r.family_factor < 1 ? esc(r.flags.filter(function (g) { return /parent|sibling/.test(g.id); }).map(function (g) { return g.note; }).join(' ')) : 'No traded sibling or parent in the snapshot', r.family_factor.toFixed(2)],
     ];
-    var peers = nearestPeers(r);
+    var net = [
+      ['', 'Pool share if it launches', usd(fp.deposit_usd) + ' of ' + usd(r.tvl_usd) + ' TVL, ' + K.communityShare * 100 + '% pool', usd(fp.share_usd)],
+      ['×', 'Launch odds', 'Token within 12 months', odds(r.odds_12m)],
+      ['−', 'Costs', fp.transactions + ' transactions on ' + esc(fp.chain) + ' plus the bridge', usd(fp.cost_usd)],
+      ['÷', 'Your time', fp.hours + ' h over ' + fp.hold_days + ' days', usd(fp.net_usd) + ' net'],
+    ];
+    var rowsOf = function (t) { return t.map(function (w) { return '<tr><td>' + w[0] + '</td><td>' + w[1] + '</td><td class="why">' + w[2] + '</td><td class="n">' + w[3] + '</td></tr>'; }).join(''); };
     d.innerHTML = '<div class="d-head"><div><div class="d-kicker">Rank ' + r.rank + ' of ' + R.board.length + ' · ' + esc(famName(r.family)) + '</div><h2 id="d-title">' + esc(r.name) + '<span class="tier ' + r.tier + '">' + r.tier.replace('-', ' ') + '</span></h2>' +
       '<div class="psub">' + esc(r.category || 'Uncategorised') + ' on ' + esc(r.chains.join(', ')) + '</div></div><button class="close" id="close">Close</button></div><div class="d-cols"><div>' +
-      '<div class="d-stats"><div><b class="hi">' + usd(r.implied_value_usd) + '</b><span>Implied value (' + x(r.value_to_tvl).replace('×', '') + '× TVL)</span></div><div><b>' + odds(r.odds_12m) + '</b><span>Odds of a token in 12 months</span></div>' +
-      '<div><b>' + usd(r.airdrop_pool_usd) + '</b><span>' + K.communityShare * 100 + '% community pool</span></div><div><b>' + chip(fp.verdict) + '</b><span>' + usd(fp.net_per_hour_usd) + ' net an hour</span></div></div>' +
-      '<h3>How the value is built</h3><table class="wf">' + wf.map(function (w) { return '<tr><td>' + w[0] + '</td><td>' + w[1] + '</td><td class="why">' + w[2] + '</td><td class="n">' + w[3] + '</td></tr>'; }).join('') +
-      '<tr class="total"><td>=</td><td>Implied value</td><td class="why">The same number board.json carries</td><td class="n">' + usd(r.implied_value_usd) + '</td></tr></table>' +
+      '<h3>How the value is built</h3><table class="wf">' + rowsOf(wf) +
+      '<tr class="total"><td>=</td><td>Implied value</td><td class="why">' + x(r.value_to_tvl).replace('×', '') + '× TVL, the number board.json carries</td><td class="n">' + usd(r.implied_value_usd) + '</td></tr></table>' +
       '<p class="note">Held-out tests of every term: Model check tab.</p>' +
       '<h3>Launch odds</h3><p class="psub">' + (a === null ? 'No listing date: the median age is used.' : 'Tracked ' + a + ' days with no token. Peers at this age carry a token ' + odds(r.peer_share_now) + ' of the time; a year older, ' + odds(r.peer_share_next) + '.') +
       ' So the odds it launches within 12 months are <b>' + odds(r.odds_12m) + '</b>. Seven-day TVL change: ' + pct(r.change_7d) + '.</p>' +
-      '<h3>Farm economics on ' + esc(fp.chain) + '</h3><div class="econ">' + [[usd(fp.deposit_usd), 'Deposit'], [usd(fp.cost_usd), 'All-in cost, ' + fp.transactions + ' tx + bridge'], [fp.hours + ' h', 'Your time over ' + fp.hold_days + ' days'],
-        [usd(fp.share_usd), 'Pool share if it launches'], [usd(fp.expected_usd), 'Expected, after odds'], ['<span class="' + (fp.net_usd >= 0 ? 'up' : 'down') + '">' + usd(fp.net_usd) + '</span>', 'Net after costs']].map(function (e) { return '<div><b>' + e[0] + '</b><span>' + e[1] + '</span></div>'; }).join('') + '</div>' +
+      '<h3>From pool share to net per hour</h3><table class="wf">' + rowsOf(net) + '<tr class="total"><td>=</td><td>' + chip(fp.verdict) + '</td><td class="why">Farm at $' + K.farmPerHour + '+ an hour, Marginal above $0, else Skip</td><td class="n">' + usd(fp.net_per_hour_usd) + '/h</td></tr></table>' +
       (r.flags.length ? '<h3>Flags</h3><ul class="plain">' + r.flags.map(function (g) { return '<li><b>' + esc(g.label) + ':</b> <span class="psub">' + esc(g.note) + '</span></li>'; }).join('') + '</ul>' : '') +
-      '<h3>Model check on the nearest traded peers</h3>' + table([['Token'], ['TVL', 1], ['Market cap', 1], ['Held-out estimate', 1], ['Miss', 1]], peers.map(function (p) {
-        return '<tr><td>' + esc(p.name) + ' <span class="psub mono">' + esc(p.symbol || '') + '</span></td>' + td(usd(p.tvl_usd), 1) + td(usd(p.mcap_usd), 1) + td(usd(p.held_out_usd), 1) + td(x(p.miss), 1) + '</tr>';
-      }), 'mini') + '<p class="note">An estimate from the snapshot alone, not a price or a promise that a token will launch.</p></div>' +
+      '<p class="note">An estimate from the snapshot alone, not a price or a promise that a token will launch.</p></div>' +
       '<div><h3>Farm plan: ' + fp.steps.length + ' steps, ' + usd(fp.cost_usd) + ' and ' + fp.hours + ' h in all</h3><ol class="steps">' + fp.steps.map(function (s) { return '<li>' + esc(s.text) + '<div class="cost"><span>Cost: ' + esc(s.cost) + '</span><span>Time: ' + esc(s.time) + '</span></div></li>'; }).join('') + '</ol></div></div>';
     d.hidden = false; scrim.hidden = false;
   }

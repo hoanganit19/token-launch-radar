@@ -12,7 +12,7 @@
  *    with no token, which no traded token can show) are bounded priors; priorCost() reports what they
  *    cost on the same folds. Family halves a row a traded sibling or a DefiLlama parent may own.
  * 3. Odds: launchOdds() turns the share of protocols with a token at each age (isotonic) into
- *    P(token within 12 months | none yet).
+ *    P(token within 12 months | none yet); testOdds() scores it against the base rate on two folds.
  * 4. Farm: farmPlan() prices each step on the cheapest main chain; odds x an 8% community pool share
  *    gives a verdict per hour of work. No protocol name is special-cased.
  */
@@ -200,6 +200,18 @@
     return { buckets: buckets.map(function (b, j) { return { from: AGE_EDGES[j], to: AGE_EDGES[j + 1] || null, n: b.n, with_token: b.k, share: b.share === undefined ? null : b.share }; }), within12: within12 };
   }
 
+  /** The odds model on two held-out folds: Brier score of the share-by-age fit against the base rate. */
+  function testOdds(protocols) {
+    var ps = protocols.filter(function (p) { return p.age !== null && SET_ASIDE.indexOf(p.category) < 0; }).sort(function (a, b) { return a.slug < b.slug ? -1 : 1; });
+    var A = ps.filter(function (_, i) { return i % 2 === 0; }), B = ps.filter(function (_, i) { return i % 2 === 1; });
+    function score(train, test) {
+      var o = launchOdds(train), base = train.filter(function (p) { return !isPreToken(p); }).length / train.length, bm = 0, bb = 0;
+      test.forEach(function (p) { var y = isPreToken(p) ? 0 : 1; bm += Math.pow(o.within12(p.age)[0] - y, 2); bb += Math.pow(base - y, 2); });
+      return { model: round(bm / test.length, 3), base: round(bb / test.length, 3) };
+    }
+    return { a_to_b: score(A, B), b_to_a: score(B, A) };
+  }
+
   // ------------------------------------------------------------ 4. farm plan and verdict
   /** The cheapest of the first three chains DefiLlama lists (its main deployments). */
   function farmChain(chains) {
@@ -269,6 +281,7 @@
       .sort(function (a, b) { return a.slug < b.slug ? -1 : 1; });
     var test = testTerms(train), model = fitModel(train, test.kept), odds = launchOdds(all);
     test.priors = priorCost(train);
+    test.odds = testOdds(all);
     var loo = train.map(function (p, i) { return fitModel(train.filter(function (_, j) { return j !== i; }), test.kept).predict(p); });
     var liveWord = {};
     all.forEach(function (p) { var w = firstWord(p.name); if (!isPreToken(p) && w.length >= 4 && !liveWord[w]) liveWord[w] = p.name; });
@@ -321,7 +334,7 @@
   /** The board's fingerprint: FNV-1a of every rank, slug and value. main.ts stores it beside the data. */
   function fingerprint(board) { return fnv(board.map(function (r) { return r.rank + ':' + r.slug + ':' + r.implied_value_usd; }).join(';')); }
 
-  var api = { MODEL_VERSION: MODEL_VERSION, CONSTANTS: K, usd: usd, fingerprint: fingerprint, fitModel: fitModel, testTerms: testTerms, priors: priors, launchOdds: launchOdds, farmPlan: farmPlan, buildRadar: buildRadar };
+  var api = { MODEL_VERSION: MODEL_VERSION, CONSTANTS: K, usd: usd, fingerprint: fingerprint, fitModel: fitModel, testTerms: testTerms, priors: priors, launchOdds: launchOdds, testOdds: testOdds, farmPlan: farmPlan, buildRadar: buildRadar };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RadarModel = api;
 })(typeof self !== 'undefined' ? self : this);
