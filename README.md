@@ -16,7 +16,7 @@ Then open `out/dashboard/index.html` in a browser. Node.js 22.18 or later, stand
 
 ## How it works
 
-- `dashboard/model.js` is the whole model. `main.ts` runs it in Node to write `board.json`; the page runs the same file in the browser on the sealed snapshot (`data.js`) and checks the board's fingerprint against the one `main.ts` wrote, so the screens and the board always agree.
+- `dashboard/README.md` walks through the model and the page; `dashboard/model.js` is the whole model. `main.ts` runs it in Node to write `board.json`; the page runs the same file in the browser on the sealed snapshot (`data.js`) and checks the board's fingerprint against the one `main.ts` wrote, so the screens and the board always agree.
 - **Lanes**: every one of the snapshot's protocols lands in one lane: ranked (no token on record), set aside (wrapped, staked, bridged, CEX or versioned products), traded with a market cap (the training set) or traded with none.
 - **Value**: `fitModel()` regresses log(market cap) on log(TVL) over the traded tokens, so value scales as TVL^0.52 instead of a flat multiple (held-out miss x3.4 vs x4.9 for 0.25 x TVL). `testTerms()` tries category, 7-day growth, maturity, chain reach and a noise control on two held-out folds and keeps a term only if it cuts the miss in both. A family rule halves a row a traded sibling or a DefiLlama parent may already own.
 - **Odds**: `launchOdds()` turns the share of protocols carrying a token at each age (isotonic) into the odds of a token within 12 months, given none so far.

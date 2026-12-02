@@ -1,25 +1,12 @@
 /*
- * Launch Radar model (radar-fit-4). buildRadar(snapshot) turns the sealed DefiLlama snapshot into the
- * ranked board; main.ts runs this file for board.json and the page runs it again in the browser.
- *
- * 1. Lanes: every protocol lands in one: pre-token (no CoinGecko id, no symbol) and ranked; pre-token
- *    but a wrapped, staked, bridged, CEX or versioned product (set aside); traded with a market cap (the
- *    training set); traded with none.
- * 2. Value = fitted base x momentum x durability x family.
- *    Base: fitModel() regresses log(mcap) on log(TVL) over the traded tokens, so value scales as TVL^beta.
- *    testTerms() tries category, growth, maturity, reach and a noise control on two held-out folds and
- *    keeps a fitted term only if it cuts the miss in both. Momentum (7-day growth) and durability (days
- *    with no token, which no traded token can show) are bounded priors; priorCost() reports what they
- *    cost on the same folds. Family halves a row a traded sibling or a DefiLlama parent may own.
- * 3. Odds: launchOdds() turns the share of protocols with a token at each age (isotonic) into
- *    P(token within 12 months | none yet); testOdds() scores it against the base rate on two folds.
- * 4. Farm: farmPlan() prices each step on the cheapest main chain; odds x an 8% community pool share
- *    gives a verdict per hour of work. No protocol name is special-cased.
+ * Launch Radar model (radar-fit-5). buildRadar(snapshot): lanes, value (fitModel, testTerms, priors,
+ * priorCost), odds (launchOdds, testOdds) and farm plans (farmPlan). README.md explains each part;
+ * main.ts runs this file for board.json and the page runs it again. No protocol name is special-cased.
  */
 (function (root) {
   'use strict';
 
-  var MODEL_VERSION = 'radar-fit-4';
+  var MODEL_VERSION = 'radar-fit-5';
   var K = {
     shrink: 3, residualClamp: 2.5, familyDiscount: 0.5, communityShare: 0.08, momentumWeight: 0.15, durabilityFloor: 0.85, durabilityDays: 730,
     oddsFloor: 0.03, oddsCeil: 0.9, oddsHorizonDays: 365, farmPerHour: 10, flatMultiple: 0.25,

@@ -137,6 +137,7 @@ td.rank { color: var(--faint); font: 12px var(--mono); width: 36px; }
 .note { color: var(--faint); font-size: 12px; margin-top: 8px !important; }
 
 .method { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; padding: 16px 0; }
+.method > .card:first-child { grid-row: span 2; }
 .card { padding: 16px; }
 .card h3 { margin: 0 0 8px; font-size: 15px; }
 .card p { color: var(--muted); margin: 0 0 12px; }

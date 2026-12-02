@@ -1,7 +1,6 @@
 /*
- * Launch Radar page: runs RadarModel.buildRadar() on window.RADAR_SNAPSHOT (data.js) and checks the result
- * against window.RADAR_FINGERPRINT, which main.ts computed for board.json. Views: Board, Model check, Live
- * tokens, Set aside. State lives in the URL hash, e.g. #verdict=Farm or #p=<slug>.
+ * Launch Radar page: runs RadarModel.buildRadar() on the snapshot in data.js, checks it against the
+ * fingerprint main.ts wrote (integrity()), and renders Board, Model check, Live tokens and Set aside.
  */
 (function () {
   'use strict';
@@ -172,7 +171,7 @@
 
   // ------------------------------------------------------------ model check, live tokens, set aside
   function renderModel() {
-    var f = R.fit, t = f.tests, st = R.stats;
+    var f = R.fit, t = f.tests;
     var testRows = [['log TVL only (base)', t.base.a_to_b, t.base.b_to_a, 'base']].concat(t.terms.map(function (r) { return ['+ ' + r.term + (r.term === 'noise' ? ' (control)' : ''), r.a_to_b, r.b_to_a, r.kept ? 'kept' : 'dropped']; }))
       .concat([['× momentum, durability priors', t.priors.a_to_b, t.priors.b_to_a, 'prior'], ['flat 0.25× TVL (starter)', t.flat.a_to_b, t.flat.b_to_a, 'reference']]).map(function (r) {
         return '<tr><td>' + r[0] + '</td>' + td(x(r[1]), 1) + td(x(r[2]), 1) + '<td><span class="tag ' + r[3] + '">' + r[3] + '</span></td></tr>';
@@ -185,11 +184,9 @@
         table([['Model'], ['Fold A→B', 1], ['Fold B→A', 1], ['Result']], testRows, 'mini')) +
       card('The fitted value', '<p><code>fitModel()</code>: log(mcap) = ' + f.weights[0].toFixed(3) + ' + ' + f.weights[1].toFixed(3) + ' × log(TVL). Doubling TVL raises value by ' + Math.round((Math.pow(2, f.weights[1]) - 1) * 100) + '%, so small protocols carry higher multiples: ' +
         usd(Math.exp(f.weights[0]) * Math.pow(1e7, f.weights[1])) + ' at $10M of TVL, ' + usd(Math.exp(f.weights[0]) * Math.pow(1e9, f.weights[1])) + ' at $1B. The family rule then halves a row whose value a traded sibling or a DefiLlama parent may already hold (' + R.board.filter(function (r) { return r.family_factor < 1; }).length + ' rows).</p>' +
-        '<p>Fitted, growth would lower value; the noise control fails, as it should. No traded token can show time with no token, so it and growth enter as bounded priors (momentum 1 + ' + K.momentumWeight + ' log2(1 + 7d), durability ' + K.durabilityFloor + ' to 1 over ' + K.durabilityDays + ' days), priced on the same folds above.</p>') +
+        '<p>Momentum 1 + ' + K.momentumWeight + ' log2(1 + 7d growth) and durability ' + K.durabilityFloor + ' to 1 over ' + K.durabilityDays + ' days with no token are bounded priors, priced in the table.</p>') +
       card('Launch odds from the peers\' record', '<p><code>launchOdds()</code> takes the share of protocols carrying a token at each age, made non-decreasing (pool-adjacent-violators). Odds = (share a year older − share now) / (1 − share now), between ' + odds(K.oddsFloor) + ' and ' + odds(K.oddsCeil) + '. Past three years with no token, few launch. <code>testOdds()</code> Brier on held-out folds: <b>' + t.odds.a_to_b.model + '</b> vs ' + t.odds.a_to_b.base + ' for the base rate (A→B), <b>' + t.odds.b_to_a.model + '</b> vs ' + t.odds.b_to_a.base + ' (B→A).</p>' +
         table([['Age'], ['Protocols', 1], ['With token', 1], ['Share (isotonic)', 1]], oddsRows, 'mini')) +
-      card('Lanes and verdicts', '<p>' + st.protocols + ' protocols: ' + st.ranked + ' ranked, ' + st.set_aside + ' set aside, ' + st.priced + ' traded with a market cap (training), ' + st.traded_unpriced + ' traded without one.</p>' +
-        '<p><code>farmPlan()</code> farms the cheapest main chain with $2,500 ($5,000 where gas is $1+). EV = odds × the deposit\'s share of an ' + K.communityShare * 100 + '% community pool. Farm at $' + K.farmPerHour + '+ net an hour, Marginal when positive, else Skip. Not advice.</p>') +
       '</div>';
     renderMap(filtered());
   }
