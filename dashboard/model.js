@@ -1,28 +1,27 @@
 /*
- * Launch Radar model (radar-fit-3). buildRadar(snapshot) turns the sealed DefiLlama snapshot into the
- * ranked board. main.ts runs this file in Node to write board.json; the page runs the same file in the
- * browser, so every number on screen is recomputed from the raw snapshot.
+ * Launch Radar model (radar-fit-4). buildRadar(snapshot) turns the sealed DefiLlama snapshot into the
+ * ranked board; main.ts runs this file for board.json and the page runs it again in the browser.
  *
- * 1. Lanes: every protocol lands in one lane. Pre-token (no CoinGecko id, no symbol) and rankable;
- *    pre-token but a wrapped, staked, bridged, CEX or versioned product (set aside, with the reason);
- *    traded with a market cap (the training set); traded with no market cap on record.
- * 2. Value: fitModel() regresses log(mcap) on log(TVL) over the traded tokens (OLS), so value scales as
- *    TVL^beta rather than a flat multiple. Candidate terms (category, 7-day growth, maturity, chain reach
- *    and a pseudo-random noise control) are each tested on two held-out folds by testTerms() and kept
- *    only when they cut the typical miss in both. A family rule halves the value when a traded sibling
- *    or a DefiLlama parent may already own it.
- * 3. Odds: launchOdds() reads the peers' record: the share of protocols that carry a token at each age,
- *    made non-decreasing (isotonic), then P(token within 12 months | none yet at this age).
- * 4. Farm: farmPlan() prices every step on the cheapest main chain and turns odds x the expected share of
- *    an 8% community pool into a verdict: net dollars, hours, net per hour. No protocol name is
- *    special-cased anywhere.
+ * 1. Lanes: every protocol lands in one: pre-token (no CoinGecko id, no symbol) and ranked; pre-token
+ *    but a wrapped, staked, bridged, CEX or versioned product (set aside); traded with a market cap (the
+ *    training set); traded with none.
+ * 2. Value = fitted base x momentum x durability x family.
+ *    Base: fitModel() regresses log(mcap) on log(TVL) over the traded tokens, so value scales as TVL^beta.
+ *    testTerms() tries category, growth, maturity, reach and a noise control on two held-out folds and
+ *    keeps a fitted term only if it cuts the miss in both. Momentum (7-day growth) and durability (days
+ *    with no token, which no traded token can show) are bounded priors; priorCost() reports what they
+ *    cost on the same folds. Family halves a row a traded sibling or a DefiLlama parent may own.
+ * 3. Odds: launchOdds() turns the share of protocols with a token at each age (isotonic) into
+ *    P(token within 12 months | none yet).
+ * 4. Farm: farmPlan() prices each step on the cheapest main chain; odds x an 8% community pool share
+ *    gives a verdict per hour of work. No protocol name is special-cased.
  */
 (function (root) {
   'use strict';
 
-  var MODEL_VERSION = 'radar-fit-3';
+  var MODEL_VERSION = 'radar-fit-4';
   var K = {
-    shrink: 3, residualClamp: 2.5, familyDiscount: 0.5, communityShare: 0.08,
+    shrink: 3, residualClamp: 2.5, familyDiscount: 0.5, communityShare: 0.08, momentumWeight: 0.15, durabilityFloor: 0.85, durabilityDays: 730,
     oddsFloor: 0.03, oddsCeil: 0.9, oddsHorizonDays: 365, farmPerHour: 10, flatMultiple: 0.25,
   };
   var AGE_EDGES = [0, 90, 180, 365, 730, 1095, 1825];
@@ -42,12 +41,12 @@
   Object.keys(FAMILY).forEach(function (f) { FAMILY[f].forEach(function (c) { FAMILY_OF[c] = f; }); });
   var familyOf = function (category) { return FAMILY_OF[category] || 'other'; };
 
-  /** USD per ordinary transaction at the snapshot date (estimates; unknown chains 0.25). */
+  /** USD per transaction at the snapshot date (estimates; unknown chains 0.25). */
   var GAS = {
     Ethereum: 1.5, Bitcoin: 2, Tron: 1.2, Binance: 0.05, Avalanche: 0.05, Polygon: 0.01, Base: 0.02,
     Arbitrum: 0.03, Optimism: 0.02, Solana: 0.01, Sui: 0.01, Aptos: 0.01, Monad: 0.01, 'Hyperliquid L1': 0.05,
-    Berachain: 0.02, Sonic: 0.01, Plasma: 0.01, Stellar: 0.01, Unichain: 0.02, Linea: 0.03, Mantle: 0.02,
-    Ink: 0.02, Katana: 0.02, Scroll: 0.03, Starknet: 0.03, Sei: 0.01, Flare: 0.02, Celo: 0.01, Ripple: 0.01,
+    Berachain: 0.02, Sonic: 0.01, Plasma: 0.01, Stellar: 0.01, Linea: 0.03, Mantle: 0.02,
+    Ink: 0.02, Katana: 0.02, Starknet: 0.03, Sei: 0.01, Flare: 0.02, Celo: 0.01, Ripple: 0.01,
   };
   var gasOn = function (c) { return GAS[c] === undefined ? 0.25 : GAS[c]; };
 
@@ -83,10 +82,10 @@
     return Math.max(0, Math.round((Date.parse(asOf + 'T00:00:00Z') - Date.parse(p.listed_at + 'T00:00:00Z')) / 864e5));
   }
   function setAsideReason(p) {
-    if (SET_ASIDE.indexOf(p.category) >= 0) return p.category + ': a product of an asset that already trades';
-    if (/\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/.test(p.name)) return 'Versioned name: a later version of a listed protocol';
+    if (SET_ASIDE.indexOf(p.category) >= 0) return p.category + ': a product of a traded asset';
+    if (/\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/.test(p.name)) return 'Versioned name: a later version';
     if (/\b(wrapped|staked|staking)\b/i.test(p.name)) return 'Wrapped or staked product named as such';
-    if (/^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)/.test(p.name)) return 'Exchange product: the exchange token already trades';
+    if (/^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)/.test(p.name)) return 'Exchange product: its token trades';
     return null;
   }
 
@@ -149,6 +148,19 @@
       return { term: t, a_to_b: m[0], b_to_a: m[1], kept: m[0] < base[0] && m[1] < base[1] };
     });
     return { base: { a_to_b: base[0], b_to_a: base[1] }, flat: { a_to_b: miss(flat, B), b_to_a: miss(flat, A) }, terms: rows, kept: rows.filter(function (r) { return r.kept; }).map(function (r) { return r.term; }) };
+  }
+
+  /** Bounded priors: momentum 1 + 0.15 log2(1 + 7d growth), durability 0.85 to 1 over two years with no token. */
+  function priors(p) {
+    var age = p.age === null ? K.durabilityDays / 2 : Math.min(p.age, K.durabilityDays);
+    return { momentum: round(1 + K.momentumWeight * TERMS.growth(p), 4), durability: round(K.durabilityFloor + (1 - K.durabilityFloor) * age / K.durabilityDays, 4) };
+  }
+  /** The priors' price on the same two folds: the fit with and without them applied on top. */
+  function priorCost(train) {
+    var A = train.filter(function (_, i) { return i % 2 === 0; }), B = train.filter(function (_, i) { return i % 2 === 1; });
+    var withP = function (f) { return function (p) { var q = priors(p); return f.predict(p) + Math.log(q.momentum * q.durability); }; };
+    var fa = fitModel(A, []), fb = fitModel(B, []);
+    return { a_to_b: miss(withP(fa), B), b_to_a: miss(withP(fb), A) };
   }
 
   // ------------------------------------------------------------ 3. launch odds from the peers' record
@@ -217,11 +229,13 @@
     var txs = weeks * 2 + 5, cost = round(txs * gas + bridge, 2);
     var share = Math.round(pool * dep / p.tvl_usd), ev = Math.round(share * odds), net = round(ev - cost, 2);
     var hours = round(1.5 + weeks * 0.25, 1), perHour = round(net / hours, 2);
+    var per1k = pool * 1000 / p.tvl_usd * odds, breakEven = per1k > 0 ? Math.ceil(cost * 1000 / per1k / 50) * 50 : 0;
     var verdict = net <= 0 ? 'Skip' : perHour >= K.farmPerHour ? 'Farm' : 'Marginal';
     var why = p.age === null ? 'no listing date, so assume a standard season' : p.age < 180 ? p.age + ' days old, so an early points season is likely open' : p.age < 540 ? p.age + ' days with no token, so a season may be mid-way' : p.age + ' days with no token, so loyalty and duration weigh most';
     var act = playbook(p, fam, chain, dep), pct = Math.round(odds * 100) + '%';
     var steps = [
       { text: 'Verdict: ' + verdict + '. At ' + pct + ' odds of a token within 12 months, the ' + usd(dep) + " deposit's share of an 8% community pool is " + usd(share) + ', worth ' + usd(ev) + ' after odds: ' + usd(net) + ' net, ' + usd(perHour) + ' an hour.', cost: usd(cost) + ' all-in', time: hours + ' hours in total' },
+      { text: 'Size it: each $1,000 adds about ' + usd(per1k) + ' of expected drop at these odds, so costs are covered from about ' + usd(breakEven) + ' deposited; add only what can stay put for the whole hold.', cost: 'no extra gas', time: '5 min' },
       { text: 'Make a fresh wallet for ' + chain + ' that holds only this farm; write the seed down offline and never sign unknown approvals.', cost: '$0', time: '10 min' },
       { text: 'Move ' + usd(dep + Math.ceil(cost)) + ' to ' + chain + ' through its canonical bridge or a direct exchange withdrawal.', cost: 'about ' + usd(bridge) + ' in fees', time: '15 to 30 min' },
       { text: act[0], cost: usd(dep) + ' of capital plus about ' + usd(gas * 2) + ' of gas', time: '15 min' },
@@ -231,18 +245,18 @@
       { text: 'Exit if TVL falls more than 25% in a week, contracts change without notice, or costs pass ' + usd(Math.max(5, ev / 4)) + ' (a quarter of the expected ' + usd(ev) + ').', cost: 'about ' + usd(gas * 2) + ' of gas to withdraw', time: '10 min' },
       { text: 'If a token launches, claim only from the link ' + p.name + ' publishes on its own site and socials, decide beforehand how much to sell, and keep farming only if TVL holds 30 days.', cost: 'about ' + usd(gas) + ' of gas to claim', time: '15 min' },
     ];
-    return { chain: chain, gas_per_tx_usd: gas, deposit_usd: dep, bridge_usd: bridge, hold_days: hold, transactions: txs, cost_usd: cost, share_usd: share, expected_usd: ev, net_usd: net, hours: hours, net_per_hour_usd: perHour, verdict: verdict, steps: steps };
+    return { chain: chain, gas_per_tx_usd: gas, deposit_usd: dep, bridge_usd: bridge, hold_days: hold, transactions: txs, cost_usd: cost, share_usd: share, expected_usd: ev, net_usd: net, hours: hours, net_per_hour_usd: perHour, break_even_usd: breakEven, verdict: verdict, steps: steps };
   }
 
   function riskFlags(p, fam, plan) {
     var f = [], add = function (id, label, note) { f.push({ id: id, label: label, note: note }); };
-    if (fam.parent) add('parent', 'Parent listed', 'Over the floor and passes every visible rule, yet off the watchlist: DefiLlama files it under a parent protocol.');
+    if (fam.parent) add('parent', 'Parent listed', 'Over the floor and passes every visible rule yet off the watchlist, so DefiLlama files it under a parent.');
     if (fam.sibling) add('sibling', 'Sibling token', 'Shares its first word with ' + fam.sibling + ', whose token already trades; value may accrue there.');
     if (p.age !== null && p.age < 120) add('young', 'Under 4 months', 'Listed ' + p.age + ' days ago: contracts and TVL are still new.');
-    if (p.age === null) add('undated', 'No listing date', 'DefiLlama reports no listing date; odds use the median age.');
+    if (p.age === null) add('undated', 'No listing date', 'No listing date; odds use the median age.');
     if (p.change_7d !== null && p.change_7d <= -15) add('outflow', 'Outflows', 'TVL fell ' + Math.abs(p.change_7d).toFixed(1) + '% in seven days.');
     if (p.change_7d !== null && p.change_7d >= 50) add('surge', 'TVL surge', 'TVL rose ' + p.change_7d.toFixed(0) + '% in seven days; it may be a single depositor.');
-    if (plan.chain === 'Ethereum') add('gas', 'Mainnet gas', 'Runs only on Ethereum: gas makes small deposits uneconomic, so the plan sizes up.');
+    if (plan.chain === 'Ethereum') add('gas', 'Mainnet gas', 'Ethereum only: gas makes small deposits uneconomic, so the plan sizes up.');
     return f;
   }
 
@@ -254,6 +268,7 @@
     var train = all.filter(function (p) { return !isPreToken(p) && p.mcap_usd !== null && p.mcap_usd > 0 && p.tvl_usd > 0; })
       .sort(function (a, b) { return a.slug < b.slug ? -1 : 1; });
     var test = testTerms(train), model = fitModel(train, test.kept), odds = launchOdds(all);
+    test.priors = priorCost(train);
     var loo = train.map(function (p, i) { return fitModel(train.filter(function (_, j) { return j !== i; }), test.kept).predict(p); });
     var liveWord = {};
     all.forEach(function (p) { var w = firstWord(p.name); if (!isPreToken(p) && w.length >= 4 && !liveWord[w]) liveWord[w] = p.name; });
@@ -264,14 +279,14 @@
       var reason = setAsideReason(p);
       if (reason !== null) { aside.push({ slug: p.slug, name: p.name, category: p.category, tvl_usd: p.tvl_usd, reason: reason }); return; }
       var fam = { sibling: liveWord[firstWord(p.name)] || null, parent: p.tvl_usd >= floor && !watch[p.slug] };
-      var fair = Math.exp(model.predict(p)), family = fam.sibling || fam.parent ? K.familyDiscount : 1;
-      var value = Math.max(1, Math.round(fair * family)), pool = Math.round(value * K.communityShare);
+      var fair = Math.exp(model.predict(p)), pr = priors(p), family = fam.sibling || fam.parent ? K.familyDiscount : 1;
+      var value = Math.max(1, Math.round(fair * pr.momentum * pr.durability * family)), pool = Math.round(value * K.communityShare);
       var od = odds.within12(p.age), o12 = od[2], plan = farmPlan(p, familyOf(p.category), pool, o12);
       board.push({
         slug: p.slug, name: p.name, category: p.category, family: familyOf(p.category), chains: p.chains,
         tvl_usd: p.tvl_usd, change_7d: p.change_7d, listed_at: p.listed_at, age_days: p.age,
         watchlist: Boolean(watch[p.slug]), tier: watch[p.slug] ? 'watchlist' : p.tvl_usd >= floor ? 'over-floor' : 'early',
-        fair_value_usd: Math.round(fair), family_factor: family, implied_value_usd: value, value_to_tvl: round(value / p.tvl_usd, 4),
+        fair_value_usd: Math.round(fair), momentum: pr.momentum, durability: pr.durability, family_factor: family, implied_value_usd: value, value_to_tvl: round(value / p.tvl_usd, 4),
         airdrop_pool_usd: pool, per_1k_usd: round(pool * 1000 / p.tvl_usd, 2), peer_share_now: od[0], peer_share_next: od[1], odds_12m: o12, ev_1k_usd: round(pool * 1000 / p.tvl_usd * o12, 2),
         farm: plan, flags: riskFlags(p, fam, plan),
         farm_steps: plan.steps.map(function (s) { return s.text + ' Cost: ' + s.cost + '. Time: ' + s.time + '.'; }),
@@ -306,7 +321,7 @@
   /** The board's fingerprint: FNV-1a of every rank, slug and value. main.ts stores it beside the data. */
   function fingerprint(board) { return fnv(board.map(function (r) { return r.rank + ':' + r.slug + ':' + r.implied_value_usd; }).join(';')); }
 
-  var api = { MODEL_VERSION: MODEL_VERSION, CONSTANTS: K, GAS: GAS, familyOf: familyOf, usd: usd, fnv: fnv, fingerprint: fingerprint, fitModel: fitModel, testTerms: testTerms, launchOdds: launchOdds, farmPlan: farmPlan, buildRadar: buildRadar };
+  var api = { MODEL_VERSION: MODEL_VERSION, CONSTANTS: K, usd: usd, fingerprint: fingerprint, fitModel: fitModel, testTerms: testTerms, priors: priors, launchOdds: launchOdds, farmPlan: farmPlan, buildRadar: buildRadar };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RadarModel = api;
 })(typeof self !== 'undefined' ? self : this);

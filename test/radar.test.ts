@@ -79,10 +79,10 @@ describe('model', () => {
     assert.equal(by['on-list'].family_factor, 1);
   });
 
-  it('writes 9 costed steps led by a verdict that matches its numbers', () => {
+  it('writes 10 costed steps led by a verdict that matches its numbers', () => {
     const r = M.buildRadar(snapshot([...exact(30), pre('l2', { chains: ['Arbitrum'] }), pre('l1', { chains: ['Ethereum'] }), pre('young', { listed_at: '2026-10-01' })]));
     for (const b of r.board as Row[]) {
-      assert.equal(b.farm_steps.length, 9);
+      assert.equal(b.farm_steps.length, 10);
       for (const s of b.farm_steps) assert.ok(s.length >= 20 && s.length <= 600 && /Cost: .+\. Time: .+\.$/.test(s), s);
       assert.ok(b.farm_steps[0].startsWith(`Verdict: ${b.farm.verdict}.`));
       const want = b.farm.net_usd <= 0 ? 'Skip' : b.farm.net_per_hour_usd >= M.CONSTANTS.farmPerHour ? 'Farm' : 'Marginal';
