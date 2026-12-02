@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Rebuild out/ from the snapshot, then capture the three screenshots the entry hands in, straight from
+# Rebuild out/ from the snapshot, then capture the four screenshots (board, detail, filtered, model check) the entry hands in, straight from
 # the rendered dashboard in headless Chrome (1440x900, within the gate's 1440 long / 800 short sides).
 #   tools/shoot.sh <snapshot.json> [detail-slug] [filter-hash]
 set -euo pipefail
 
 SNAPSHOT="${1:?usage: tools/shoot.sh <snapshot.json> [detail-slug] [filter-hash]}"
 DETAIL="${2:-steakhouse-financial}"
-FILTER="${3:-fam=trading&grow=1}"
+FILTER="${3:-verdict=Farm&sort=verdict&dir=desc}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 PROFILE="$(mktemp -d)"
@@ -29,5 +29,6 @@ shoot() {
 shoot 1-board.png "$page"
 shoot 2-detail.png "$page#p=$DETAIL"
 shoot 3-filtered.png "$page#$FILTER"
+shoot 4-model.png "$page#tab=model"
 
 MAKEFUN_OUTPUT_DIR=out node main.ts --input "$SNAPSHOT"

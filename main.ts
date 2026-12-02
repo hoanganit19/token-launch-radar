@@ -36,6 +36,8 @@ interface BoardRow {
 interface Radar {
   board: BoardRow[];
   stats: Record<string, number>;
+  fingerprint: string;
+  fit: { loo_miss: number; kept: string[]; weights: number[] };
   [key: string]: unknown;
 }
 
@@ -112,9 +114,9 @@ function main(): void {
   if (issue !== null) fail(`the board would fail the gate: ${issue}`);
 
   mkdirSync(out, { recursive: true });
-  writeFileSync(join(out, 'board.json'), `${JSON.stringify({ model: model.MODEL_VERSION, as_of: snapshot.as_of, stats: radar.stats, rows: radar.board })}\n`);
-  // The page recomputes the radar from the raw snapshot with the same model.js, so data.js carries the input only.
-  writeFileSync(join(out, 'data.js'), `window.RADAR_SNAPSHOT = ${JSON.stringify(JSON.parse(raw))};\n`);
+  writeFileSync(join(out, 'board.json'), `${JSON.stringify({ model: model.MODEL_VERSION, as_of: snapshot.as_of, fingerprint: radar.fingerprint, fit: radar.fit, stats: radar.stats, rows: radar.board })}\n`);
+  // The page recomputes the radar from the raw snapshot with the same model.js and checks it against this fingerprint.
+  writeFileSync(join(out, 'data.js'), `window.RADAR_SNAPSHOT = ${JSON.stringify(JSON.parse(raw))};\nwindow.RADAR_FINGERPRINT = ${JSON.stringify(radar.fingerprint)};\n`);
 
   const dash = copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
   for (const need of ['index.html', 'app.css', 'app.js', 'model.js']) if (!dash.includes(need)) fail(`dashboard/${need} is missing`);
@@ -128,7 +130,8 @@ function main(): void {
 
   const s = radar.stats;
   process.stdout.write(
-    `launch radar: ${s.protocols} protocols, watchlist ${s.watchlist_covered}/${s.watchlist}, ${s.ranked} ranked (${s.early} early), ${s.set_aside} set aside, ${s.priced_peers} priced peers\n` +
+    `launch radar: ${s.protocols} protocols, watchlist ${s.watchlist_covered}/${s.watchlist}, ${s.ranked} ranked (${s.early} early), ${s.set_aside} set aside, ${s.priced} priced tokens trained on\n` +
+      `launch radar: value ~ TVL^${radar.fit.weights[1]}, held-out miss x${radar.fit.loo_miss}, terms kept: ${radar.fit.kept.join(', ') || 'none'}; fingerprint ${radar.fingerprint}\n` +
       `launch radar: wrote board.json, data.js, dashboard/ (${dash.length} files), screenshots/ (${shots.length}) and dossier.json to ${out}\n`,
   );
 }
