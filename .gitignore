@@ -1,0 +1,11 @@
+# build output
+out/
+
+# local secrets and OS files
+.env
+.env.*
+.DS_Store
+node_modules/
+
+# local agent instructions (not part of the entry)
+CLAUDE.md
